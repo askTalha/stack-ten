@@ -20,7 +20,7 @@ a{color:var(--gold)}
 #game .n1{--h:45}#game .n2{--h:15}#game .n3{--h:340}#game .n4{--h:285}#game .n5{--h:230}#game .n6{--h:195}#game .n7{--h:160}#game .n8{--h:110}#game .n9{--h:70}
 #game .gone{animation:pop .32s forwards}
 @keyframes pop{40%{transform:scale(1.15);filter:brightness(1.4)}to{transform:scale(.2);opacity:0}}
-#again{margin-top:6px;background:none;color:var(--ink);cursor:pointer}
+#again,#pause{margin-top:6px;background:none;color:var(--ink);cursor:pointer}
 .status{min-height:1.5em;font-size:13px}
 footer{margin-top:24px;font-size:12px;color:var(--dim)}
 .modes,.pad{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
@@ -53,7 +53,7 @@ body{position:relative}
 :root[data-theme=light] h1 em,:root[data-theme=light] h2 em{font-style:normal;color:#111;animation:none;background:linear-gradient(transparent 60%,#ffd83d 60%,#ffd83d 92%,transparent 92%);-webkit-background-clip:border-box;background-clip:border-box;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 :root[data-theme=light] #board{background:#111;border:0;box-shadow:8px 8px 0 #ffd83d}
 :root[data-theme=light] #board i:not(.tile){background:#262626}
-:root[data-theme=light] .modes button,:root[data-theme=light] .pad button,:root[data-theme=light] #again{background:#fff;border:2px solid #111}
+:root[data-theme=light] .modes button,:root[data-theme=light] .pad button,:root[data-theme=light] #again,:root[data-theme=light] #pause{background:#fff;border:2px solid #111}
 :root[data-theme=light] .modes button[aria-pressed=true],:root[data-theme=light] .save button{background:#111;color:#fff}
 :root[data-theme=light] .lb,:root[data-theme=light] .save input{background:#fff;border:2px solid #111}
 :root[data-theme=light] .lbh,:root[data-theme=light] .lb b{color:#c2410c}
@@ -65,3 +65,4 @@ body{position:relative}
 :root[data-theme=light] body{background:#f6efe1}
 :root[data-theme=light] body::before{content:"";position:fixed;inset:0;z-index:-4;pointer-events:none;background:radial-gradient(circle at 1px 1px,rgba(17,17,17,.11) 1px,transparent 0) 0 0/22px 22px,radial-gradient(70vmax 55vmax at 100% 0,rgba(255,200,70,.34),transparent 68%),radial-gradient(60vmax 50vmax at 0 100%,rgba(234,120,60,.16),transparent 68%),#f6efe1}
 :root[data-theme=light] header{background:#f6efe1}
+.controls{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}

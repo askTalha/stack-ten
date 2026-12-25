@@ -12,10 +12,10 @@
     <div id="board"></div>
     <div class="pad" id="pad" hidden><button type="button" id="left" aria-label="Move left">◀</button><button type="button" id="down" aria-label="Drop">▼</button><button type="button" id="right" aria-label="Move right">▶</button></div>
     <p class="status" id="msg" role="status"></p><div class="save" id="save" hidden><input id="who" maxlength="12" placeholder="Your name" aria-label="Your name"><button type="button" id="keep">Save score</button></div>
-    <button class="btn" id="again" type="button">Restart</button>
+    <div class="controls"><button class="btn" id="pause" type="button">Pause</button><button class="btn" id="again" type="button">Restart</button></div>
     <h4 class="lbh" id="lbTitle"></h4><ol class="lb" id="lb"></ol>`;
   const $ = (id) => document.getElementById(id);
-  let mode = "pick", cols, next, score, busy, over, piece, game = 0, timer;
+  let mode = "pick", cols, next, score, shown, busy, over, paused, said, piece, game = 0, timer;
   const bestKey = () => (mode === "pick" ? "stackTen" : "stackTenFall");
   const best = () => { try { return +localStorage.getItem(bestKey()) || 0; } catch { return 0; } };
   const pick = () => BAG[Math.floor(Math.random() * BAG.length)];
@@ -27,7 +27,7 @@
     const b = document.createElement("button");
     b.type = "button";
     for (let r = 0; r < ROWS; r++) b.append(document.createElement("i"));
-    b.onclick = () => (mode === "pick" ? drop(c) : slam(c));
+    b.onclick = () => { if (!paused) mode === "pick" ? drop(c) : slam(c); };
     $("board").append(b);
     return b;
   });
@@ -41,7 +41,7 @@
       });
       b.setAttribute("aria-label", `Column ${c + 1}: ${cols[c].join(", ") || "empty"}`);
     });
-    $("score").textContent = score;
+    $("score").textContent = shown;
     $("best").textContent = best();
     $("next").textContent = next;
     $("next").className = `tile n${next}`;
@@ -84,6 +84,7 @@
   // every run of neighbours, across or up, whose sum is exactly 10
   const matches = () => {
     const found = new Set();
+    found.runs = [];
     for (const [dc, dr] of [[1, 0], [0, 1]])
       for (let c = 0; c < COLS; c++)
         for (let r = 0; r < ROWS; r++) {
@@ -93,9 +94,76 @@
             sum += cols[x][y];
             run.push(x + "," + y);
           }
-          if (sum === 10) run.forEach((k) => found.add(k));
+          if (sum === 10) {
+            found.runs.push(run);
+            run.forEach((k) => found.add(k));
+          }
         }
     return found;
+  };
+
+  // each ten shows as a big "10" that breaks into stardust and flies into the score
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const centre = (node) => {
+    const r = node.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2, r.width];
+  };
+  const spark = (css) => {
+    const node = document.createElement("span");
+    node.setAttribute("aria-hidden", "true");
+    node.style.cssText = "position:fixed;left:0;top:0;z-index:50;pointer-events:none;" + css;
+    document.body.append(node);
+    return node;
+  };
+  const stardust = (gone) => {
+    const total = score, mine = game;
+    const arrive = () => {
+      if (mine !== game) return;
+      shown = Math.max(shown, total);
+      $("score").textContent = shown;
+      $("score").animate([{ transform: "scale(1)" }, { transform: "scale(1.7)", color: "#f5a623" }, { transform: "scale(1)" }], 350);
+    };
+    $("score").style.display = "inline-block";
+    if (calm) return arrive();
+    const each = Math.min(36, Math.ceil(120 / gone.runs.length));
+    for (const run of gone.runs) {
+      const cells = run.map((key) => {
+        const [c, r] = key.split(",").map(Number);
+        return buttons[c].children[ROWS - 1 - r];
+      });
+      const spots = cells.map(centre);
+      const x = spots.reduce((a, p) => a + p[0], 0) / spots.length;
+      const y = spots.reduce((a, p) => a + p[1], 0) / spots.length;
+      const width = spots[0][2];
+      const colours = cells.map((cell) => getComputedStyle(cell).backgroundColor);
+      const ten = spark(`font:900 ${width}px/1 Manrope,system-ui,sans-serif;color:#ffd83d;-webkit-text-stroke:2px #111;text-shadow:0 0 18px #ffb300`);
+      ten.textContent = "10";
+      const put = (scale) => `translate(${x}px,${y}px) translate(-50%,-50%) scale(${scale})`;
+      ten.animate([
+        { transform: put(0.2), opacity: 0 },
+        { transform: put(1.35), opacity: 1, offset: 0.3 },
+        { transform: put(1), opacity: 1, offset: 0.45 },
+        { transform: put(1.1), opacity: 1, offset: 0.8 },
+        { transform: put(1.8), opacity: 0 },
+      ], { duration: 650, fill: "forwards" }).onfinish = () => ten.remove();
+      setTimeout(() => {
+        if (mine !== game) return;
+        const [tx, ty] = centre($("score"));
+        for (let i = 0; i < each; i++) {
+          const size = 5 + Math.random() * 9, colour = colours[i % colours.length];
+          const star = spark(`width:${size}px;height:${size}px;background:${i % 3 ? "#ffc83d" : colour};filter:drop-shadow(0 0 4px ${colour});clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)`);
+          const sx = x + (Math.random() - 0.5) * width, sy = y + (Math.random() - 0.5) * width * 0.7;
+          const angle = Math.random() * 6.283, reach = width * (0.4 + Math.random() * 0.9);
+          const at = (px, py, scale, turn) => `translate(${px - size / 2}px,${py - size / 2}px) scale(${scale}) rotate(${turn}deg)`;
+          star.animate([
+            { transform: at(sx, sy, 0.6, 0), opacity: 1 },
+            { transform: at(sx + Math.cos(angle) * reach, sy + Math.sin(angle) * reach, 1.5, 120), opacity: 1, offset: 0.35 },
+            { transform: at(tx, ty, 0.35, 360), opacity: 0.85 },
+          ], { duration: 600 + Math.random() * 350, easing: "cubic-bezier(.45,0,.55,1)", fill: "forwards" }).onfinish = () => star.remove();
+        }
+      }, 450);
+    }
+    setTimeout(arrive, 1150);
   };
 
   // add a number to a column, then clear every ten it makes
@@ -107,6 +175,7 @@
     for (let chain = 1, gone = matches(); gone.size; chain++, gone = matches()) {
       score += gone.size * 10 * chain;
       paint(gone);
+      stardust(gone);
       $("msg").textContent = chain > 1 ? `Chain x${chain}!` : "Ten!";
       await wait(320);
       if (mine !== game) return;
@@ -126,7 +195,7 @@
   }
 
   function drop(c) {
-    if (busy || over || cols[c].length >= ROWS) return;
+    if (busy || over || paused || cols[c].length >= ROWS) return;
     const value = next;
     next = pick();
     land(c, value);
@@ -160,7 +229,7 @@
     land(c, v);
   };
   const step = () => {
-    if (mode !== "fall" || busy || over || !visible || document.hidden) return;
+    if (mode !== "fall" || busy || over || paused || !visible || document.hidden) return;
     if (!piece) return spawn();
     if (piece.r <= cols[piece.c].length) return settle();
     piece.r--;
@@ -168,7 +237,7 @@
   };
   // the falling number can't pass through a column that is already taller than it
   const move = (to) => {
-    if (!piece || busy || to < 0 || to >= COLS) return false;
+    if (!piece || busy || paused || to < 0 || to >= COLS) return false;
     for (let x = piece.c; x !== to; ) {
       x += Math.sign(to - x);
       if (cols[x].length > piece.r) return false;
@@ -181,12 +250,22 @@
     if (piece && !busy && move(c)) settle();
   };
 
+  const pause = (on) => {
+    if (on === paused || (on && over)) return;
+    paused = on;
+    if (on) said = $("msg").textContent;
+    $("msg").textContent = on ? "Paused. Press Resume to carry on." : said;
+    $("pause").textContent = on ? "Resume" : "Pause";
+    $("board").style.opacity = on ? 0.35 : "";
+  };
+
   const reset = () => {
+    pause(false);
     game++;
     clearInterval(timer);
     cols = Array.from({ length: COLS }, () => []);
     next = pick();
-    score = 0;
+    score = shown = 0;
     piece = null;
     busy = over = false;
     $("pad").hidden = mode !== "fall";
@@ -208,9 +287,11 @@
   $("right").onclick = () => piece && move(piece.c + 1);
   $("down").onclick = () => slam();
   $("again").onclick = reset;
+  $("pause").onclick = () => pause(!paused);
   $("keep").onclick = keep;
   addEventListener("keydown", (e) => {
     if (e.target.matches("input,textarea") || e.ctrlKey || e.metaKey || e.altKey || !visible) return;
+    if (e.key === "p" || e.key === "P") return pause(!paused);
     const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowDown: "down" };
     if (mode === "fall" && arrows[e.key]) {
       e.preventDefault();
