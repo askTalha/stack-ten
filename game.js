@@ -3,13 +3,17 @@
 // Two modes: Pick (choose a column) and Falling (steer the number as it drops).
 (() => {
   const COLS = 5, ROWS = 7, BAG = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9];
+  // shared leaderboard address (a Google Apps Script). Empty: scores stay on this device.
+  const BOARD_URL = "";
   const box = document.getElementById("game");
   box.hidden = false;
   box.innerHTML = `<div class="modes"><button type="button" id="pickMode">Pick</button><button type="button" id="fallMode">Falling</button></div>
     <div class="hud"><span>Score <b id="score">0</b></span><span>Next <b id="next" class="tile"></b></span><span>Best <b id="best"></b></span></div>
     <div id="board"></div>
     <div class="pad" id="pad" hidden><button type="button" id="left" aria-label="Move left">◀</button><button type="button" id="down" aria-label="Drop">▼</button><button type="button" id="right" aria-label="Move right">▶</button></div>
-    <p class="status" id="msg" role="status"></p><button class="btn" id="again" type="button">Restart</button>`;
+    <p class="status" id="msg" role="status"></p><div class="save" id="save" hidden><input id="who" maxlength="12" placeholder="Your name" aria-label="Your name"><button type="button" id="keep">Save score</button></div>
+    <button class="btn" id="again" type="button">Restart</button>
+    <h4 class="lbh" id="lbTitle"></h4><ol class="lb" id="lb"></ol>`;
   const $ = (id) => document.getElementById(id);
   let mode = "pick", cols, next, score, busy, over, piece, game = 0, timer;
   const bestKey = () => (mode === "pick" ? "stackTen" : "stackTenFall");
@@ -41,6 +45,40 @@
     $("best").textContent = best();
     $("next").textContent = next;
     $("next").className = `tile n${next}`;
+  };
+
+  // leaderboard: top five for the current mode
+  const saved = (m) => { try { return JSON.parse(localStorage.getItem("stackTenTop_" + m)) || []; } catch { return []; } };
+  const showBoard = async () => {
+    const m = mode;
+    let list = saved(m), shared = false;
+    if (BOARD_URL) {
+      try {
+        const res = await (await fetch(`${BOARD_URL}?mode=${m}`)).json();
+        if (res.ok) [list, shared] = [res.top, true];
+      } catch {}
+    }
+    if (m !== mode) return;
+    const name = m === "pick" ? "Pick" : "Falling";
+    $("lbTitle").textContent = shared ? `Leaderboard · ${name}` : `Your best games · ${name}`;
+    const row = (who, points) => {
+      const li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("b");
+      a.textContent = who;
+      b.textContent = points;
+      li.append(a, b);
+      return li;
+    };
+    $("lb").replaceChildren(...(list.length ? list.slice(0, 5).map((x) => row(x.name, x.score)) : [row("No scores yet. Finish a game.", "")]));
+  };
+  const keep = async () => {
+    const entry = { name: $("who").value.trim() || "Player", score };
+    $("save").hidden = true;
+    const top = [...saved(mode), entry].sort((a, b) => b.score - a.score).slice(0, 5);
+    try { localStorage.setItem("stackTenTop_" + mode, JSON.stringify(top)); } catch {}
+    if (BOARD_URL) {
+      try { await fetch(BOARD_URL, { method: "POST", body: new URLSearchParams({ ...entry, mode }) }); } catch {}
+    }
+    showBoard();
   };
 
   // every run of neighbours, across or up, whose sum is exactly 10
@@ -80,7 +118,10 @@
       paint();
     }
     over = cols.every((col) => col.length >= ROWS);
-    if (over) $("msg").textContent = `Board full. You scored ${score}.`;
+    if (over) {
+      $("msg").textContent = `Board full. You scored ${score}.`;
+      $("save").hidden = !score;
+    }
     busy = false;
   }
 
@@ -92,11 +133,25 @@
   }
 
   // falling mode
+  const openCols = () => [0, 1, 2, 3, 4].filter((x) => cols[x].length < ROWS);
+  // columns where this number would make no ten if nobody steers it
+  const quietCols = (v) => openCols().filter((x) => {
+    cols[x].push(v);
+    const tens = matches().size;
+    cols[x].pop();
+    return !tens;
+  });
+  const any = (list) => list[Math.floor(Math.random() * list.length)];
   const spawn = () => {
-    const c = [2, 1, 3, 0, 4].find((x) => cols[x].length < ROWS);
-    if (c === undefined) return;
-    piece = { c, r: ROWS - 1, v: next };
-    next = pick();
+    const open = openCols();
+    if (!open.length) return;
+    const quiet = quietCols(next);
+    piece = { c: any(quiet.length ? quiet : open), r: ROWS - 1, v: next };
+    // the following number must also have a quiet place, so an untouched game can't play itself
+    cols[piece.c].push(piece.v);
+    const calm = BAG.filter((v) => quietCols(v).length);
+    cols[piece.c].pop();
+    next = calm.length ? any(calm) : pick();
     paint();
   };
   const settle = () => {
@@ -135,6 +190,8 @@
     piece = null;
     busy = over = false;
     $("pad").hidden = mode !== "fall";
+    $("save").hidden = true;
+    showBoard();
     for (const m of ["pick", "fall"]) $(m + "Mode").setAttribute("aria-pressed", mode === m);
     $("msg").textContent = mode === "pick" ? "Tap a column, or press 1 to 5." : "Steer with the arrows. Tap a column to drop there.";
     paint();
@@ -151,6 +208,7 @@
   $("right").onclick = () => piece && move(piece.c + 1);
   $("down").onclick = () => slam();
   $("again").onclick = reset;
+  $("keep").onclick = keep;
   addEventListener("keydown", (e) => {
     if (e.target.matches("input,textarea") || e.ctrlKey || e.metaKey || e.altKey || !visible) return;
     const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowDown: "down" };
